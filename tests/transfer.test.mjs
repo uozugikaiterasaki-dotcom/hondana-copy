@@ -144,6 +144,8 @@ test('表示できる種類と、日本語テキストの読み取り', () => {
   assert.equal(viewKind({ name: 'a.csv', mimeType: 'application/octet-stream' }), 'text');
   assert.equal(viewKind({ name: 'a', mimeType: 'application/vnd.google-apps.document' }), null);
   assert.equal(viewKind({ name: 'a.zip', mimeType: 'application/zip' }), null);
+  assert.equal(viewKind({ name: 'a.docx', mimeType: 'application/octet-stream' }), 'word');
+  assert.equal(viewKind({ name: 'a.doc', mimeType: 'application/msword' }), null);
   assert.equal(decodeText(new TextEncoder().encode('日本')), '日本');
   assert.equal(decodeText(new Uint8Array([0x93, 0xfa, 0x96, 0x7b])), '日本');
 });

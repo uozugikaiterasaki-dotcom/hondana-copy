@@ -42,6 +42,7 @@ export function createDemoDrive(seed = defaultSeed()) {
       const file = find(id);
       if (file.mimeType === 'image/png') return (await fetch('icon.png')).blob();
       if (file.mimeType === 'text/plain') return new Blob([`お試し用のテキストです。\n${file.name}`], { type: 'text/plain' });
+      if (file.name.endsWith('.docx')) return (await fetch('demo/sample.docx')).blob();
       return new Blob([samplePdf(3)], { type: 'application/pdf' });
     },
     async listShared() {
@@ -74,6 +75,7 @@ export function createDemoDrive(seed = defaultSeed()) {
 function typeOf(name) {
   if (name.endsWith('.txt')) return 'text/plain';
   if (name.endsWith('.png')) return 'image/png';
+  if (name.endsWith('.docx')) return 'application/vnd.openxmlformats-officedocument.wordprocessingml.document';
   return 'application/pdf';
 }
 
@@ -110,6 +112,7 @@ function defaultSeed() {
       ['説明書.pdf', newDate],
       ['家計簿.pdf', oldDate],
       ['お知らせ.txt', newDate],
+      ['議事録.docx', newDate],
       ['本棚の絵.png', newDate],
       ['とても長い名前の会議資料2026年度版.pdf', newDate],
     ]],

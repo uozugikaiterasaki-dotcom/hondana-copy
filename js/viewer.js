@@ -1,6 +1,9 @@
-// ファイルの中身を表示する画面(画像・PDF・テキスト)
+// ファイルの中身を表示する画面(画像・PDF・テキスト・Word)
 const TEXT_EXTENSIONS = /\.(txt|md|csv|tsv|log|json|xml|ini|yml|yaml)$/i;
 const MAX_BYTES = 200 * 1024 * 1024;
+const MAX_WORD_BYTES = 50 * 1024 * 1024;
+const DOCX_TYPE = 'application/vnd.openxmlformats-officedocument.wordprocessingml.document';
+const DOCXLIB = new URL('../lib/docx/', import.meta.url).href;
 const MAX_TEXT_BYTES = 2 * 1024 * 1024;
 const PDFJS = new URL('../lib/pdfjs/', import.meta.url).href;
 
@@ -10,6 +13,7 @@ export function viewKind(file) {
   if (type.startsWith('application/vnd.google-apps.')) return null;
   if (type === 'application/pdf') return 'pdf';
   if (type.startsWith('image/')) return 'image';
+  if (type === DOCX_TYPE || /\.docx$/i.test(file.name)) return 'word';
   if (type.startsWith('text/') || TEXT_EXTENSIONS.test(file.name)) return 'text';
   return null;
 }
@@ -121,6 +125,54 @@ async function showPdf(body, blob, mine) {
   pages.forEach((p) => observer.observe(p));
 }
 
+const scripts = new Map();
+/** Word用の部品は、初めてWordを開く時に読み込む */
+function loadScript(src) {
+  if (!scripts.has(src)) {
+    scripts.set(src, new Promise((resolve, reject) => {
+      const script = document.createElement('script');
+      script.src = src;
+      script.onload = resolve;
+      script.onerror = () => {
+        scripts.delete(src);
+        script.remove();
+        reject(new Error('表示用の部品を読み込めませんでした'));
+      };
+      document.head.append(script);
+    }));
+  }
+  return scripts.get(src);
+}
+
+async function showWord(body, blob, mine) {
+  await loadScript(`${DOCXLIB}jszip.min.js`);
+  await loadScript(`${DOCXLIB}docx-preview.min.js`);
+  const holder = document.createElement('div');
+  holder.className = 'word-pages';
+  const styles = document.createElement('div');
+  const content = document.createElement('div');
+  holder.append(styles, content);
+  await window.docx.renderAsync(blob, content, styles, {
+    useBase64URL: true,
+    renderAltChunks: false, // 文書に埋め込まれたHTMLは表示しない(安全のため)
+  });
+  if (mine !== ticket) return;
+  // 文書内のリンクは、Webとメール以外は無効にする
+  for (const link of content.querySelectorAll('a[href]')) {
+    const href = link.getAttribute('href');
+    if (/^(https?:|mailto:)/i.test(href)) {
+      link.target = '_blank';
+      link.rel = 'noopener noreferrer';
+    } else if (!href.startsWith('#')) {
+      link.removeAttribute('href');
+    }
+  }
+  body.replaceChildren(holder);
+  // 画面より幅が広いページは、縮小して収める
+  const page = content.querySelector('section');
+  if (page && page.offsetWidth > holder.clientWidth) content.style.zoom = holder.clientWidth / page.offsetWidth;
+}
+
 /** ファイルを開く。「戻る」で閉じると本棚に戻る */
 export async function openViewer(api, file) {
   const dialog = document.getElementById('viewer');
@@ -141,11 +193,12 @@ export async function openViewer(api, file) {
 
   const kind = viewKind(file);
   if (!kind) {
-    message(body, 'この種類のファイルは表示できません。表示できるのは、画像・PDF・テキストです。');
+    message(body, 'この種類のファイルは表示できません。表示できるのは、画像・PDF・テキスト・Word(.docx)です。');
     return;
   }
-  if (Number(file.size) > MAX_BYTES) {
-    message(body, 'ファイルが大きすぎるため、表示できません(200MBまで)。');
+  const limit = kind === 'word' ? MAX_WORD_BYTES : MAX_BYTES;
+  if (Number(file.size) > limit) {
+    message(body, `ファイルが大きすぎるため、表示できません(${limit / 1024 / 1024}MBまで)。`);
     return;
   }
   try {
@@ -153,6 +206,7 @@ export async function openViewer(api, file) {
     if (mine !== ticket) return;
     if (kind === 'image') showImage(body, blob);
     else if (kind === 'text') await showText(body, blob);
+    else if (kind === 'word') await showWord(body, blob, mine);
     else await showPdf(body, blob, mine);
   } catch (e) {
     if (mine === ticket) message(body, `表示できませんでした(${e.message})`);

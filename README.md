@@ -8,7 +8,7 @@
 ### 1. アプリを公開する(GitHub Pagesの場合)
 1. GitHubで新しいリポジトリを作ります(無料プランでは「Public」にする必要があります)。
 2. 次のファイルとフォルダーをアップロードします。
-   `index.html` `privacy.html` `manifest.webmanifest` `icon.png` `.nojekyll` `css` `js` `lib`
+   `index.html` `privacy.html` `manifest.webmanifest` `icon.png` `.nojekyll` `css` `js` `lib` `demo`
 3. リポジトリの「Settings」→「Pages」で、公開元を `main` ブランチにして保存します。
 4. 表示されたURL(例: `https://ユーザー名.github.io/リポジトリ名/`)を控えます。
 
@@ -36,8 +36,10 @@
 
 ## 使い方
 - Aの本の右上の丸を押して選びます(ファイルは本を押しても選べます)。
-- ファイルを2回続けて押すと、画像・PDF・テキストの中身を表示します。「← 戻る」で本棚に戻ります。
+- ファイルを2回続けて押すと、画像・PDF・テキスト・Word(.docx)の中身を表示します。「← 戻る」で本棚に戻ります。
   PDFの表示には [PDF.js](https://github.com/mozilla/pdf.js)(Apache-2.0、`lib/pdfjs`)を使っています。
+  Wordの表示には docx-preview(Apache-2.0)と JSZip(MIT)を使っています(`lib/docx`)。
+  Wordの表示は簡易的なもので、レイアウトが崩れる場合があります。古い形式の `.doc` は表示できません。
 - フォルダーの絵を押すと下の階層へ、各本棚の「↑ 上へ」で上の階層へ移動します。
 - 共有フォルダーを丸ごとコピーする場合は、Aで「↑ 上へ」を押して「共有アイテム」を表示し、フォルダーの丸を選びます。
   「共有アイテム」の直下にあるものはコピーのみで、移動はできません。
