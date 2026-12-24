@@ -3,7 +3,7 @@ import { FOLDER_MIME } from './transfer.js';
 
 const API = 'https://www.googleapis.com/drive/v3/files';
 const SCOPE = 'https://www.googleapis.com/auth/drive';
-const FIELDS = 'id,name,mimeType,modifiedTime,parents,thumbnailLink';
+const FIELDS = 'id,name,mimeType,modifiedTime,parents,thumbnailLink,shared,driveId,shortcutDetails';
 const TOKEN_KEY = 'hondana.token';
 
 export class AuthError extends Error {
@@ -123,15 +123,15 @@ export class DriveClient {
     return files;
   }
 
-  /** 「共有アイテム」にあるフォルダー */
-  async listSharedFolders() {
+  /** 「共有アイテム」の直下にあるフォルダーとファイル */
+  async listShared() {
     const files = [];
     let pageToken = '';
     do {
       const q = new URLSearchParams({
-        q: `sharedWithMe = true and mimeType = '${FOLDER_MIME}' and trashed = false`,
+        q: 'sharedWithMe = true and trashed = false',
         fields: `nextPageToken,files(${FIELDS})`,
-        orderBy: 'name_natural',
+        orderBy: 'folder,name_natural',
         pageSize: '1000',
         supportsAllDrives: 'true',
         includeItemsFromAllDrives: 'true',

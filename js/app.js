@@ -1,7 +1,7 @@
 // 画面の処理
 import { DriveClient, AuthError } from './drive.js';
 import { createDemoDrive } from './demo.js';
-import { transfer, checkDestination, isFolder } from './transfer.js';
+import { transfer, checkDestination, isFolder, isFolderShortcut, FOLDER_MIME } from './transfer.js';
 
 const STORE_KEY = 'hondana.settings';
 const POLICY_LABELS = {
@@ -106,6 +106,82 @@ async function ensureLogin() {
 
 const currentFolder = (pane) => pane.stack[pane.stack.length - 1];
 
+// マイドライブより上の「場所」
+const TOP = { place: 'top', name: '場所を選ぶ' };
+const MY_DRIVE = { id: 'root', name: 'マイドライブ' };
+const SHARED = { place: 'shared', name: '共有アイテム' };
+const DRIVES = { place: 'drives', name: '共有ドライブ' };
+
+async function listFolder(folder) {
+  if (folder.place === 'top') {
+    return [MY_DRIVE, SHARED, DRIVES].map((to) => ({ id: `place:${to.name}`, name: to.name, mimeType: FOLDER_MIME, to }));
+  }
+  if (folder.place === 'shared') return api.listShared();
+  if (folder.place === 'drives') return (await api.listSharedDrives()).map((d) => ({ ...d, mimeType: FOLDER_MIME, isDrive: true }));
+  return api.list(folder.id);
+}
+
+/** 1つ上の階層。これ以上ない場合は null */
+async function parentOf(pane, folder) {
+  const isA = pane.key === 'A';
+  if (folder.place === 'top') return null;
+  if (folder.place) return TOP;
+  if (folder.id === 'root') return isA ? TOP : null;
+  const rootId = (await api.get('root')).id;
+  if (folder.id === rootId) return isA ? TOP : null;
+  const info = await api.get(folder.id);
+  if (info.driveId && info.driveId === info.id) return isA ? DRIVES : MY_DRIVE;
+  const parentId = info.parents?.[0];
+  if (parentId === rootId) return MY_DRIVE;
+  if (parentId) {
+    try {
+      const parent = await api.get(parentId);
+      return { id: parent.id, name: parent.name };
+    } catch (e) {
+      // 共有されていない上の階層は見られない
+      if (e.name === 'AuthError') throw e;
+    }
+  }
+  return isA ? SHARED : MY_DRIVE;
+}
+
+const atTop = (pane) => {
+  if (pane.stack.length > 1) return false;
+  const folder = currentFolder(pane);
+  return pane.key === 'A' ? folder.place === 'top' : folder.id === 'root';
+};
+
+async function goUp(pane) {
+  if (pane.loading) return;
+  try {
+    await ensureLogin();
+    if (pane.stack.length > 1) {
+      pane.stack.pop();
+    } else {
+      const parent = await parentOf(pane, currentFolder(pane));
+      if (!parent) return;
+      pane.stack = [parent];
+    }
+  } catch (e) {
+    alertDialog('上の階層へ移動できません', e.message);
+    return;
+  }
+  loadPane(pane);
+}
+
+async function goDown(pane, item) {
+  try {
+    await ensureLogin();
+  } catch (e) {
+    alertDialog('ログインできません', e.message);
+    return;
+  }
+  const to = item.to
+    || { id: isFolderShortcut(item) ? item.shortcutDetails.targetId : item.id, name: item.name };
+  pane.stack.push(to);
+  loadPane(pane);
+}
+
 async function loadPane(pane) {
   const ticket = ++pane.ticket;
   pane.items = [];
@@ -114,7 +190,7 @@ async function loadPane(pane) {
   pane.loading = true;
   renderPane(pane);
   try {
-    const items = await api.list(currentFolder(pane).id);
+    const items = await listFolder(currentFolder(pane));
     if (ticket !== pane.ticket) return;
     pane.items = items;
   } catch (e) {
@@ -127,14 +203,14 @@ async function loadPane(pane) {
 
 function renderPane(pane) {
   const container = $(`pane${pane.key}`);
-  const up = button('← 戻る', () => { pane.stack.pop(); loadPane(pane); });
-  up.disabled = pane.stack.length <= 1;
+  const up = button('↑ 上へ', () => goUp(pane));
+  up.disabled = atTop(pane);
 
   const head = el('div', { className: 'pane-head' },
     el('span', { className: 'tag', textContent: pane.title }),
     up,
     el('span', { className: 'path' }, el('bdi', { textContent: pane.stack.map((f) => f.name).join(' › ') })),
-    pane.key === 'A' ? button('全選択', () => toggleAll(pane)) : null,
+    canSelect(pane) ? button('全選択', () => toggleAll(pane)) : null,
     button('更新', () => refresh(pane)));
 
   const shelf = el('div', { className: 'shelf' });
@@ -164,7 +240,8 @@ function kindOf(file) {
 
 function renderItem(pane, item) {
   let cover;
-  if (isFolder(item)) {
+  const folderLike = isFolder(item) || isFolderShortcut(item);
+  if (folderLike) {
     cover = el('span', { className: 'spines' }, el('i'), el('i'), el('i'), el('i'));
   } else {
     const [kind, label] = kindOf(item);
@@ -177,20 +254,24 @@ function renderItem(pane, item) {
   }
 
   const node = el('div', { className: 'item' });
-  const selectable = pane.key === 'A';
+  const selectable = canSelect(pane);
   const open = el('button', { type: 'button', className: 'open', title: item.name },
     el('span', { className: 'cover' }, cover),
     el('span', { className: 'name', textContent: item.name }));
   // フォルダーは開く。A側のファイルは選ぶ
   open.onclick = () => {
-    if (isFolder(item)) {
-      pane.stack.push({ id: item.id, name: item.name });
-      loadPane(pane);
+    if (folderLike) {
+      goDown(pane, item);
     } else if (selectable) {
       toggle(pane, item, node);
     }
   };
   node.append(open);
+  if (folderLike) {
+    const down = button('↓ 中へ', () => goDown(pane, item), 'down');
+    down.setAttribute('aria-label', `${item.name}の中へ`);
+    node.append(down);
+  }
 
   if (selectable) {
     const check = button('✓', () => toggle(pane, item, node), 'check');
@@ -200,6 +281,9 @@ function renderItem(pane, item) {
   }
   return node;
 }
+
+// 「場所を選ぶ」と共有ドライブの一覧では、選択できない
+const canSelect = (pane) => pane.key === 'A' && !['top', 'drives'].includes(currentFolder(pane).place);
 
 function toggle(pane, item, node) {
   if (pane.selected.has(item.id)) pane.selected.delete(item.id);
@@ -229,7 +313,8 @@ function updateActions() {
   $('selectionCount').textContent = count ? `${count}件を選択中` : 'Aで選んでください';
   const ready = count > 0 && !panes.B.loading && !panes.B.error && !busy;
   $('copyButton').disabled = !ready;
-  $('moveButton').disabled = !ready;
+  // 「共有アイテム」の直下にあるものは、移動できない(コピーのみ)
+  $('moveButton').disabled = !ready || !!panes.A.stack.at(-1)?.place;
 }
 
 /* ---------- コピー・移動 ---------- */
@@ -248,7 +333,8 @@ async function run(mode) {
   updateActions();
   try {
     await ensureLogin();
-    const problem = await checkDestination(api, { items, srcFolderId: src.id, dstFolderId: dst.id });
+    const srcId = src.place ? null : src.id;
+    const problem = await checkDestination(api, { items, srcFolderId: srcId, dstFolderId: dst.id });
     if (problem) {
       alertDialog(`${verb}できません`, problem);
       return;
@@ -257,12 +343,17 @@ async function run(mode) {
       `「${src.name}」の${items.length}件を「${dst.name}」へ${verb}します。`,
       `同じ名前のファイル: ${POLICY_LABELS[policy]}`,
     ];
-    if (mode === 'move' && settings.A.shared) {
+    let fromShared = false;
+    if (mode === 'move') {
+      const info = await api.get(src.id);
+      fromShared = !!(info.shared || info.driveId || items.some((f) => f.shared));
+    }
+    if (fromShared) {
       lines.push('注意: 共有フォルダーから移動すると、共有している他の人の画面からもなくなります。');
     }
     const ok = await confirmDialog(`${verb}の確認`, lines, `${verb}する`);
     if (!ok) return;
-    await execute({ items, srcFolderId: src.id, dstFolderId: dst.id, mode, policy }, verb);
+    await execute({ items, srcFolderId: srcId, dstFolderId: dst.id, mode, policy }, verb);
     await Promise.all([loadPane(A), loadPane(B)]);
   } catch (e) {
     alertDialog('エラー', e.message);
@@ -352,21 +443,13 @@ async function chooseFolder(key) {
   }
   renderSettings();
   const d = $('dialog');
-  const myDrive = { id: 'root', name: 'マイドライブ' };
   // Aは、最初に「どこから選ぶか」を表示する。コピー先のBはマイドライブのみ
-  const stack = [key === 'A' ? { place: 'top', name: '場所を選ぶ' } : myDrive];
+  const stack = [key === 'A' ? TOP : MY_DRIVE];
   let ticket = 0;
 
   const pathName = () => stack.filter((f) => f.place !== 'top').map((f) => f.name).join(' › ');
 
-  async function childFolders(folder) {
-    if (folder.place === 'top') {
-      return [myDrive, { place: 'shared', name: '共有アイテム' }, { place: 'drives', name: '共有ドライブ' }];
-    }
-    if (folder.place === 'shared') return api.listSharedFolders();
-    if (folder.place === 'drives') return api.listSharedDrives();
-    return (await api.list(folder.id)).filter(isFolder);
-  }
+  const childFolders = async (folder) => (await listFolder(folder)).filter(isFolder);
 
   async function show() {
     const mine = ++ticket;
@@ -375,8 +458,7 @@ async function chooseFolder(key) {
     const up = button('← 戻る', () => { stack.pop(); show(); });
     up.disabled = stack.length <= 1;
     const decideButton = button('この場所に決める', () => {
-      const shared = stack.some((f) => f.place === 'shared' || f.place === 'drives');
-      settings[key] = { id: folder.id, name: pathName(), shared };
+      settings[key] = { id: folder.id, name: pathName() };
       saveSettings();
       d.close();
       renderSettings();
@@ -391,7 +473,7 @@ async function chooseFolder(key) {
       const folders = await childFolders(folder);
       if (mine !== ticket) return;
       list.replaceChildren(...(folders.length
-        ? folders.map((f) => button(`📁 ${f.name}`, () => { stack.push({ id: f.id, place: f.place, name: f.name }); show(); }))
+        ? folders.map((f) => button(`📁 ${f.name}`, () => { stack.push(f.to || { id: f.id, name: f.name }); show(); }))
         : [el('p', { textContent: 'この中にフォルダーはありません' })]));
     } catch (e) {
       if (mine === ticket) list.replaceChildren(el('p', { textContent: e.message }));

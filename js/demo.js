@@ -24,7 +24,8 @@ export function createDemoDrive(seed = defaultSeed()) {
   const shared = add('みんなの共有フォルダー', 'outside', FOLDER_MIME, '2026-10-01T00:00:00Z');
   files.get(shared.id).parents = [];
   files.get(shared.id).shared = true;
-  add('町内会のお知らせ.pdf', shared.id, 'application/pdf', '2026-11-01T09:00:00Z');
+  const notice = add('町内会のお知らせ.pdf', shared.id, 'application/pdf', '2026-11-01T09:00:00Z');
+  files.get(notice.id).shared = true;
 
   const find = (id) => {
     const file = files.get(id);
@@ -37,8 +38,8 @@ export function createDemoDrive(seed = defaultSeed()) {
     isLoggedIn: () => true,
     login: async () => {},
     async get(id) { return { ...find(id) }; },
-    async listSharedFolders() {
-      return [...files.values()].filter((f) => f.shared && !f.trashed).map((f) => ({ ...f }));
+    async listShared() {
+      return [...files.values()].filter((f) => f.shared && !f.parents.length && !f.trashed).map((f) => ({ ...f }));
     },
     async listSharedDrives() { return []; },
     async list(folderId) {

@@ -116,6 +116,27 @@ test('同じ場所や、選んだフォルダーの中へは実行できない',
   assert.equal(await check(env.dst.id), null);
 });
 
+test('共有アイテムの一覧から、フォルダーごとマイドライブの直下へコピー', async () => {
+  const api = createDemoDrive([]);
+  const items = await api.listShared();
+  const options = { items, srcFolderId: null, dstFolderId: 'root' };
+  assert.equal(await checkDestination(api, options), null);
+  const r = await transfer(api, { ...options, mode: 'copy', policy: 'skip' });
+  assert.equal(r.errors.length, 0);
+  assert.deepEqual(await tree(api, 'root'), { 'みんなの共有フォルダー': { '町内会のお知らせ.pdf': '2026-11-01T09:00:00Z' } });
+});
+
+test('フォルダーのショートカットは、コピーではリンク先の中身をコピーする', async () => {
+  const env = await setup([], []);
+  const real = await env.api.createFolder('本体', 'root');
+  const [sharedFolder] = await env.api.listShared();
+  const [sample] = await env.api.list(sharedFolder.id);
+  await env.api.copy({ ...sample, modifiedTime: NEW }, real.id, 'x');
+  const shortcut = { id: 's', name: 'リンク', mimeType: 'application/vnd.google-apps.shortcut', shortcutDetails: { targetId: real.id, targetMimeType: FOLDER_MIME } };
+  await transfer(env.api, { items: [shortcut], srcFolderId: env.src.id, dstFolderId: env.dst.id, mode: 'copy', policy: 'skip' });
+  assert.deepEqual(await tree(env.api, env.dst.id), { 'リンク': { x: NEW } });
+});
+
 test('連番の付け方', () => {
   assert.equal(numberedName({ name: '写真.jpg', mimeType: 'image/jpeg' }, new Set()), '写真_1.jpg');
   assert.equal(numberedName({ name: 'v1.2の資料', mimeType: 'application/vnd.google-apps.document' }, new Set()), 'v1.2の資料_1');

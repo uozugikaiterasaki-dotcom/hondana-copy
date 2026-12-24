@@ -138,6 +138,19 @@ button.primary { background: linear-gradient(#4a9bf5, #1f6fd0); color: #fff; bor
 .spines i:nth-child(3) { height: 114px; background: #e0b13c; }
 .spines i:nth-child(4) { height: 106px; background: #4b5fa8; }
 
+.down {
+  position: absolute;
+  top: 92px;
+  left: 50%;
+  transform: translateX(-50%);
+  min-height: 34px;
+  padding: 0 10px;
+  font-size: 13px;
+  font-weight: bold;
+  white-space: nowrap;
+  box-shadow: 0 2px 6px rgba(0,0,0,.5);
+}
+
 .check {
   position: absolute;
   top: 2px;

@@ -1,6 +1,7 @@
 // コピー・移動の処理(画面とは切り離してあります)
 export const FOLDER_MIME = 'application/vnd.google-apps.folder';
 export const isFolder = (f) => f.mimeType === FOLDER_MIME;
+export const isFolderShortcut = (f) => f.shortcutDetails?.targetMimeType === FOLDER_MIME;
 
 // 「新しければコピー」で、この差以内は同じ日時とみなす
 export const TIME_TOLERANCE_MS = 2000;
@@ -43,10 +44,14 @@ export function decide(source, target, policy) {
 /** コピー先が、コピー元と同じ場所や、選んだフォルダーの中にないか確認する */
 export async function checkDestination(api, { items, srcFolderId, dstFolderId }) {
   const realId = async (id) => (await api.get(id)).id;
-  const src = await realId(srcFolderId);
+  // srcFolderId がないのは「共有アイテム」の一覧から選んだ場合
+  const src = srcFolderId ? await realId(srcFolderId) : null;
   const dst = await realId(dstFolderId);
   if (src === dst) return 'AとBが同じフォルダーです。別のフォルダーを開いてください。';
-  const selected = new Set(items.filter(isFolder).map((f) => f.id));
+  const selected = new Set([
+    ...items.filter(isFolder).map((f) => f.id),
+    ...items.filter(isFolderShortcut).map((f) => f.shortcutDetails.targetId),
+  ]);
   const seen = new Set();
   const queue = [dst];
   while (queue.length) {
@@ -168,7 +173,12 @@ export async function transfer(api, options) {
   }
 
   try {
-    for (const item of items) {
+    for (let item of items) {
+      // コピーで選んだフォルダーのショートカットは、リンク先の中身をコピーする。
+      // 中にあるショートカットはたどらない(同じ場所を延々とたどらないため)
+      if (mode === 'copy' && isFolderShortcut(item)) {
+        item = { id: item.shortcutDetails.targetId, name: item.name, mimeType: FOLDER_MIME };
+      }
       await processItem(item, srcFolderId, dstFolderId, item.name);
     }
   } catch (e) {
