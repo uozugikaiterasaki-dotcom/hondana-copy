@@ -8,6 +8,17 @@ import os
 
 
 class NoCacheHandler(http.server.SimpleHTTPRequestHandler):
+    # Windowsの設定によっては種類が正しく伝わらないため、指定しておく
+    extensions_map = {
+        **http.server.SimpleHTTPRequestHandler.extensions_map,
+        '.js': 'text/javascript',
+        '.mjs': 'text/javascript',
+        '.wasm': 'application/wasm',
+    }
+
+    # 大きいファイルの送信中に接続が切れないようにする
+    protocol_version = 'HTTP/1.1'
+
     def end_headers(self):
         self.send_header('Cache-Control', 'no-store')
         super().end_headers()

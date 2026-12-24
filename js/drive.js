@@ -3,7 +3,7 @@ import { FOLDER_MIME } from './transfer.js';
 
 const API = 'https://www.googleapis.com/drive/v3/files';
 const SCOPE = 'https://www.googleapis.com/auth/drive';
-const FIELDS = 'id,name,mimeType,modifiedTime,parents,thumbnailLink,shared,driveId,shortcutDetails';
+const FIELDS = 'id,name,mimeType,modifiedTime,parents,thumbnailLink,shared,driveId,shortcutDetails,size';
 const TOKEN_KEY = 'hondana.token';
 
 export class AuthError extends Error {
@@ -65,7 +65,7 @@ export class DriveClient {
     });
   }
 
-  async request(url, { method = 'GET', body, retryServerError = method !== 'POST' } = {}) {
+  async request(url, { method = 'GET', body, asBlob = false, retryServerError = method !== 'POST' } = {}) {
     let attempt = 0;
     for (;;) {
       if (!this.isLoggedIn(0)) await this.reauth();
@@ -77,7 +77,10 @@ export class DriveClient {
         },
         body: body ? JSON.stringify(body) : undefined,
       });
-      if (res.ok) return res.status === 204 ? null : res.json();
+      if (res.ok) {
+        if (asBlob) return res.blob();
+        return res.status === 204 ? null : res.json();
+      }
       if (res.status === 401) {
         this.token = null;
         sessionStorage.removeItem(TOKEN_KEY);
@@ -156,6 +159,11 @@ export class DriveClient {
       pageToken = data.nextPageToken || '';
     } while (pageToken);
     return drives;
+  }
+
+  /** 表示するために、ファイルの中身を読み込む */
+  download(id) {
+    return this.request(`${API}/${encodeURIComponent(id)}?alt=media&supportsAllDrives=true`, { asBlob: true });
   }
 
   get(id) {

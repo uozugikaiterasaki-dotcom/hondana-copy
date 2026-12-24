@@ -6,7 +6,7 @@
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-title" content="本棚コピー">
   <meta name="theme-color" content="#1b1b1b">
-  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' https://accounts.google.com/gsi/client; style-src 'self' 'unsafe-inline' https://accounts.google.com/gsi/style; connect-src 'self' https://www.googleapis.com https://accounts.google.com/gsi/; frame-src https://accounts.google.com/gsi/; img-src 'self' data: https://*.googleusercontent.com; base-uri 'none'; object-src 'none'">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval' https://accounts.google.com/gsi/client; worker-src 'self'; font-src 'self' data: blob:; style-src 'self' 'unsafe-inline' https://accounts.google.com/gsi/style; connect-src 'self' https://www.googleapis.com https://accounts.google.com/gsi/; frame-src https://accounts.google.com/gsi/; img-src 'self' data: blob: https://*.googleusercontent.com; base-uri 'none'; object-src 'none'">
   <title>本棚コピー</title>
   <link rel="manifest" href="manifest.webmanifest">
   <link rel="apple-touch-icon" href="icon.png">
@@ -71,6 +71,15 @@
       <p><a href="privacy.html" target="_blank" rel="noopener">プライバシーポリシー</a></p>
     </div>
   </section>
+
+  <!-- ファイルの中身を表示する画面 -->
+  <dialog id="viewer" aria-labelledby="viewerName">
+    <div class="viewer-head">
+      <button type="button" id="viewerBack">← 戻る</button>
+      <span id="viewerName"></span>
+    </div>
+    <div id="viewerBody"></div>
+  </dialog>
 
   <dialog id="dialog"></dialog>
   <!-- 処理中の再ログイン用(他の画面より手前に出す) -->

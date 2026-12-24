@@ -2,6 +2,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createDemoDrive } from '../js/demo.js';
+import { viewKind, decodeText } from '../js/viewer.js';
 import { transfer, checkDestination, numberedName, FOLDER_MIME } from '../js/transfer.js';
 
 const OLD = '2026-01-01T00:00:00Z';
@@ -135,6 +136,16 @@ test('フォルダーのショートカットは、コピーではリンク先�
   const shortcut = { id: 's', name: 'リンク', mimeType: 'application/vnd.google-apps.shortcut', shortcutDetails: { targetId: real.id, targetMimeType: FOLDER_MIME } };
   await transfer(env.api, { items: [shortcut], srcFolderId: env.src.id, dstFolderId: env.dst.id, mode: 'copy', policy: 'skip' });
   assert.deepEqual(await tree(env.api, env.dst.id), { 'リンク': { x: NEW } });
+});
+
+test('表示できる種類と、日本語テキストの読み取り', () => {
+  assert.equal(viewKind({ name: 'a.pdf', mimeType: 'application/pdf' }), 'pdf');
+  assert.equal(viewKind({ name: 'a.jpg', mimeType: 'image/jpeg' }), 'image');
+  assert.equal(viewKind({ name: 'a.csv', mimeType: 'application/octet-stream' }), 'text');
+  assert.equal(viewKind({ name: 'a', mimeType: 'application/vnd.google-apps.document' }), null);
+  assert.equal(viewKind({ name: 'a.zip', mimeType: 'application/zip' }), null);
+  assert.equal(decodeText(new TextEncoder().encode('日本')), '日本');
+  assert.equal(decodeText(new Uint8Array([0x93, 0xfa, 0x96, 0x7b])), '日本');
 });
 
 test('連番の付け方', () => {

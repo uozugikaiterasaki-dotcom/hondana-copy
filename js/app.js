@@ -1,6 +1,7 @@
 // 画面の処理
 import { DriveClient, AuthError } from './drive.js';
 import { createDemoDrive } from './demo.js';
+import { openViewer } from './viewer.js';
 import { transfer, checkDestination, isFolder, isFolderShortcut, FOLDER_MIME } from './transfer.js';
 
 const STORE_KEY = 'hondana.settings';
@@ -266,13 +267,19 @@ function renderItem(pane, item) {
   const open = el('button', { type: 'button', className: 'open', title: item.name },
     el('span', { className: 'cover' }, cover),
     el('span', { className: 'name', textContent: item.name }));
-  // フォルダーは開く。A側のファイルは選ぶ
+  // フォルダーは開く。ファイルは、A側は1回押すと選び、2回続けて押すと中身を表示する
+  let lastTap = 0;
   open.onclick = () => {
     if (folderLike) {
       goDown(pane, item);
-    } else if (selectable) {
-      toggle(pane, item, node);
+      return;
     }
+    const now = Date.now();
+    const double = now - lastTap < 500;
+    lastTap = double ? 0 : now;
+    // 2回目でもう一度切り替わるので、選択は元のままになる
+    if (selectable) toggle(pane, item, node);
+    if (double) view(item);
   };
   node.append(open);
 
@@ -283,6 +290,16 @@ function renderItem(pane, item) {
     node.classList.toggle('selected', pane.selected.has(item.id));
   }
   return node;
+}
+
+async function view(item) {
+  try {
+    await ensureLogin();
+  } catch (e) {
+    alertDialog('ログインできません', e.message);
+    return;
+  }
+  openViewer(api, item);
 }
 
 // 「場所を選ぶ」と共有ドライブの一覧では、選択できない

@@ -16,7 +16,7 @@ export function createDemoDrive(seed = defaultSeed()) {
   (function build(nodes, parentId) {
     for (const [name, value] of nodes) {
       if (Array.isArray(value)) build(value, add(name, parentId, FOLDER_MIME, '2026-10-01T00:00:00Z').id);
-      else add(name, parentId, 'application/pdf', value);
+      else add(name, parentId, typeOf(name), value);
     }
   })(seed, 'root');
 
@@ -38,6 +38,12 @@ export function createDemoDrive(seed = defaultSeed()) {
     isLoggedIn: () => true,
     login: async () => {},
     async get(id) { return { ...find(id) }; },
+    async download(id) {
+      const file = find(id);
+      if (file.mimeType === 'image/png') return (await fetch('icon.png')).blob();
+      if (file.mimeType === 'text/plain') return new Blob([`お試し用のテキストです。\n${file.name}`], { type: 'text/plain' });
+      return new Blob([samplePdf(3)], { type: 'application/pdf' });
+    },
     async listShared() {
       return [...files.values()].filter((f) => f.shared && !f.parents.length && !f.trashed).map((f) => ({ ...f }));
     },
@@ -65,6 +71,35 @@ export function createDemoDrive(seed = defaultSeed()) {
   };
 }
 
+function typeOf(name) {
+  if (name.endsWith('.txt')) return 'text/plain';
+  if (name.endsWith('.png')) return 'image/png';
+  return 'application/pdf';
+}
+
+/** お試し用のPDF(指定したページ数) */
+function samplePdf(count) {
+  const objects = ['<< /Type /Catalog /Pages 2 0 R >>'];
+  const kids = Array.from({ length: count }, (_, i) => `${4 + i * 2} 0 R`).join(' ');
+  objects.push(`<< /Type /Pages /Kids [${kids}] /Count ${count} >>`);
+  objects.push('<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>');
+  for (let i = 0; i < count; i += 1) {
+    const text = `BT /F1 48 Tf 80 700 Td (Sample page ${i + 1}) Tj ET`;
+    objects.push(`<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Resources << /Font << /F1 3 0 R >> >> /Contents ${5 + i * 2} 0 R >>`);
+    objects.push(`<< /Length ${text.length} >>\nstream\n${text}\nendstream`);
+  }
+  let pdf = '%PDF-1.4\n';
+  const offsets = objects.map((body, i) => {
+    const offset = pdf.length;
+    pdf += `${i + 1} 0 obj\n${body}\nendobj\n`;
+    return offset;
+  });
+  const xref = pdf.length;
+  pdf += `xref\n0 ${objects.length + 1}\n0000000000 65535 f \n`;
+  pdf += offsets.map((o) => `${String(o).padStart(10, '0')} 00000 n \n`).join('');
+  return `${pdf}trailer\n<< /Size ${objects.length + 1} /Root 1 0 R >>\nstartxref\n${xref}\n%%EOF`;
+}
+
 function defaultSeed() {
   const oldDate = '2026-03-01T09:00:00Z';
   const newDate = '2026-11-20T09:00:00Z';
@@ -74,6 +109,8 @@ function defaultSeed() {
       ['料理レシピ', [['カレー.pdf', oldDate]]],
       ['説明書.pdf', newDate],
       ['家計簿.pdf', oldDate],
+      ['お知らせ.txt', newDate],
+      ['本棚の絵.png', newDate],
       ['とても長い名前の会議資料2026年度版.pdf', newDate],
     ]],
     ['B(コピー先)', [
