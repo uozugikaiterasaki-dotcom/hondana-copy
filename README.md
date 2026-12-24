@@ -61,5 +61,5 @@
 - ホーム画面に追加して使う場合、ログイン画面が開かないことがあります。その場合はSafariで使ってください。
 
 ## 開発用
-- PCでの確認: `python -m http.server 8765 --bind 127.0.0.1` を実行し、`http://localhost:8765/?demo` を開きます。
+- PCでの確認: `python serve.py` を実行し、`http://localhost:8765` を開きます(お試しモードは末尾に `/?demo`)。
 - テスト: `node --test tests/transfer.test.mjs`

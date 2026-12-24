@@ -540,7 +540,7 @@ $('demoButton').onclick = () => setDemo(!demo);
 $('doneButton').onclick = openShelves;
 $('copyButton').onclick = () => run('copy');
 $('moveButton').onclick = () => run('move');
-$('policy').value = settings.policy || 'skip';
+$('policy').value = settings.policy || 'newer';
 $('policy').onchange = () => { settings.policy = $('policy').value; saveSettings(); };
 
 if (demo) {
