@@ -1,0 +1,78 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-title" content="本棚コピー">
+  <meta name="theme-color" content="#1b1b1b">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' https://accounts.google.com/gsi/client; style-src 'self' 'unsafe-inline' https://accounts.google.com/gsi/style; connect-src 'self' https://www.googleapis.com https://accounts.google.com/gsi/; frame-src https://accounts.google.com/gsi/; img-src 'self' data: https://*.googleusercontent.com; base-uri 'none'; object-src 'none'">
+  <title>本棚コピー</title>
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="apple-touch-icon" href="icon.png">
+  <link rel="icon" href="icon.png">
+  <link rel="stylesheet" href="css/style.css">
+  <script src="https://accounts.google.com/gsi/client" async></script>
+  <script type="module" src="js/app.js"></script>
+</head>
+<body>
+  <header class="topbar">
+    <span class="demo-badge" id="demoBadge" hidden>お試しモード</span>
+    <h1>本棚コピー</h1>
+    <button type="button" id="settingsButton" class="bar-button">設定</button>
+  </header>
+
+  <main id="mainView" class="main" hidden>
+    <section class="pane" id="paneA" aria-label="A コピー元"></section>
+    <section class="pane" id="paneB" aria-label="B コピー先"></section>
+  </main>
+
+  <footer class="actions" id="actionBar" hidden>
+    <label class="policy">同じ名前のファイルがあったら
+      <select id="policy">
+        <option value="skip">1. スキップする</option>
+        <option value="overwrite">2. 上書きする</option>
+        <option value="rename">3. 連番を付けてコピー</option>
+        <option value="newer">4. 新しい日付ならコピー</option>
+      </select>
+    </label>
+    <span class="count" id="selectionCount"></span>
+    <button type="button" id="copyButton" class="big-button">コピー A → B</button>
+    <button type="button" id="moveButton" class="big-button move">移動 A → B</button>
+  </footer>
+
+  <section id="settingsView" class="settings" hidden>
+    <div class="card">
+      <h2>設定</h2>
+
+      <h3>手順1　Googleにログイン</h3>
+      <label class="field">クライアントID
+        <input type="text" id="clientId" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="xxxxx.apps.googleusercontent.com">
+      </label>
+      <div class="row">
+        <button type="button" id="loginButton">ログイン</button>
+        <span id="loginState"></span>
+      </div>
+
+      <h3>手順2　本棚に表示するフォルダーを選ぶ</h3>
+      <div class="row">
+        <button type="button" id="chooseA">A(コピー元)を選ぶ</button>
+        <span id="nameA"></span>
+      </div>
+      <div class="row">
+        <button type="button" id="chooseB">B(コピー先)を選ぶ</button>
+        <span id="nameB"></span>
+      </div>
+
+      <div class="row end">
+        <button type="button" id="demoButton">ログインせずに試す</button>
+        <button type="button" id="doneButton" class="primary">本棚を表示</button>
+      </div>
+    </div>
+  </section>
+
+  <dialog id="dialog"></dialog>
+  <!-- 処理中の再ログイン用(他の画面より手前に出す) -->
+  <dialog id="authDialog"></dialog>
+</body>
+</html>

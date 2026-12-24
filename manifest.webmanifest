@@ -1,0 +1,10 @@
+{
+  "name": "本棚コピー",
+  "short_name": "本棚コピー",
+  "lang": "ja",
+  "start_url": "./",
+  "display": "standalone",
+  "background_color": "#2a1508",
+  "theme_color": "#1b1b1b",
+  "icons": [{ "src": "icon.png", "sizes": "180x180", "type": "image/png" }]
+}
