@@ -253,10 +253,14 @@ async function run(mode) {
       alertDialog(`${verb}できません`, problem);
       return;
     }
-    const ok = await confirmDialog(`${verb}の確認`, [
+    const lines = [
       `「${src.name}」の${items.length}件を「${dst.name}」へ${verb}します。`,
       `同じ名前のファイル: ${POLICY_LABELS[policy]}`,
-    ], `${verb}する`);
+    ];
+    if (mode === 'move' && settings.A.shared) {
+      lines.push('注意: 共有フォルダーから移動すると、共有している他の人の画面からもなくなります。');
+    }
+    const ok = await confirmDialog(`${verb}の確認`, lines, `${verb}する`);
     if (!ok) return;
     await execute({ items, srcFolderId: src.id, dstFolderId: dst.id, mode, policy }, verb);
     await Promise.all([loadPane(A), loadPane(B)]);
@@ -348,8 +352,21 @@ async function chooseFolder(key) {
   }
   renderSettings();
   const d = $('dialog');
-  const stack = [{ id: 'root', name: 'マイドライブ' }];
+  const myDrive = { id: 'root', name: 'マイドライブ' };
+  // Aは、最初に「どこから選ぶか」を表示する。コピー先のBはマイドライブのみ
+  const stack = [key === 'A' ? { place: 'top', name: '場所を選ぶ' } : myDrive];
   let ticket = 0;
+
+  const pathName = () => stack.filter((f) => f.place !== 'top').map((f) => f.name).join(' › ');
+
+  async function childFolders(folder) {
+    if (folder.place === 'top') {
+      return [myDrive, { place: 'shared', name: '共有アイテム' }, { place: 'drives', name: '共有ドライブ' }];
+    }
+    if (folder.place === 'shared') return api.listSharedFolders();
+    if (folder.place === 'drives') return api.listSharedDrives();
+    return (await api.list(folder.id)).filter(isFolder);
+  }
 
   async function show() {
     const mine = ++ticket;
@@ -357,24 +374,24 @@ async function chooseFolder(key) {
     const list = el('div', { className: 'folders' }, el('p', { textContent: '読み込み中…' }));
     const up = button('← 戻る', () => { stack.pop(); show(); });
     up.disabled = stack.length <= 1;
+    const decideButton = button('この場所に決める', () => {
+      const shared = stack.some((f) => f.place === 'shared' || f.place === 'drives');
+      settings[key] = { id: folder.id, name: pathName(), shared };
+      saveSettings();
+      d.close();
+      renderSettings();
+    }, 'primary');
+    // 一覧の見出し(共有アイテムなど)そのものは選べない
+    decideButton.disabled = !!folder.place;
     showDialog(d, `${key}のフォルダーを選ぶ`, [
-      el('p', { textContent: `今の場所: ${stack.map((f) => f.name).join(' › ')}` }),
+      el('p', { textContent: `今の場所: ${pathName() || folder.name}` }),
       list,
-    ], [
-      up,
-      button('やめる', () => d.close()),
-      button('この場所に決める', () => {
-        settings[key] = { id: folder.id, name: stack.map((f) => f.name).join(' › ') };
-        saveSettings();
-        d.close();
-        renderSettings();
-      }, 'primary'),
-    ]);
+    ], [up, button('やめる', () => d.close()), decideButton]);
     try {
-      const folders = (await api.list(folder.id)).filter(isFolder);
+      const folders = await childFolders(folder);
       if (mine !== ticket) return;
       list.replaceChildren(...(folders.length
-        ? folders.map((f) => button(`📁 ${f.name}`, () => { stack.push({ id: f.id, name: f.name }); show(); }))
+        ? folders.map((f) => button(`📁 ${f.name}`, () => { stack.push({ id: f.id, place: f.place, name: f.name }); show(); }))
         : [el('p', { textContent: 'この中にフォルダーはありません' })]));
     } catch (e) {
       if (mine === ticket) list.replaceChildren(el('p', { textContent: e.message }));

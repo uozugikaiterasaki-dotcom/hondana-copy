@@ -123,6 +123,41 @@ export class DriveClient {
     return files;
   }
 
+  /** 「共有アイテム」にあるフォルダー */
+  async listSharedFolders() {
+    const files = [];
+    let pageToken = '';
+    do {
+      const q = new URLSearchParams({
+        q: `sharedWithMe = true and mimeType = '${FOLDER_MIME}' and trashed = false`,
+        fields: `nextPageToken,files(${FIELDS})`,
+        orderBy: 'name_natural',
+        pageSize: '1000',
+        supportsAllDrives: 'true',
+        includeItemsFromAllDrives: 'true',
+      });
+      if (pageToken) q.set('pageToken', pageToken);
+      const data = await this.request(`${API}?${q}`);
+      files.push(...data.files);
+      pageToken = data.nextPageToken || '';
+    } while (pageToken);
+    return files;
+  }
+
+  /** 共有ドライブ(Google Workspaceの機能) */
+  async listSharedDrives() {
+    const drives = [];
+    let pageToken = '';
+    do {
+      const q = new URLSearchParams({ pageSize: '100', fields: 'nextPageToken,drives(id,name)' });
+      if (pageToken) q.set('pageToken', pageToken);
+      const data = await this.request(`https://www.googleapis.com/drive/v3/drives?${q}`);
+      drives.push(...(data.drives || []));
+      pageToken = data.nextPageToken || '';
+    } while (pageToken);
+    return drives;
+  }
+
   get(id) {
     return this.request(`${API}/${encodeURIComponent(id)}?fields=${FIELDS}&supportsAllDrives=true`);
   }

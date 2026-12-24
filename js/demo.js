@@ -20,6 +20,12 @@ export function createDemoDrive(seed = defaultSeed()) {
     }
   })(seed, 'root');
 
+  // マイドライブの外にある、他の人から共有されたフォルダーの見本
+  const shared = add('みんなの共有フォルダー', 'outside', FOLDER_MIME, '2026-10-01T00:00:00Z');
+  files.get(shared.id).parents = [];
+  files.get(shared.id).shared = true;
+  add('町内会のお知らせ.pdf', shared.id, 'application/pdf', '2026-11-01T09:00:00Z');
+
   const find = (id) => {
     const file = files.get(id);
     if (!file || file.trashed) throw new Error('ファイルが見つかりません');
@@ -31,6 +37,10 @@ export function createDemoDrive(seed = defaultSeed()) {
     isLoggedIn: () => true,
     login: async () => {},
     async get(id) { return { ...find(id) }; },
+    async listSharedFolders() {
+      return [...files.values()].filter((f) => f.shared && !f.trashed).map((f) => ({ ...f }));
+    },
+    async listSharedDrives() { return []; },
     async list(folderId) {
       return [...files.values()]
         .filter((f) => !f.trashed && f.parents.includes(folderId))
