@@ -4,6 +4,8 @@ import { createDemoDrive } from './demo.js';
 import { transfer, checkDestination, isFolder, isFolderShortcut, FOLDER_MIME } from './transfer.js';
 
 const STORE_KEY = 'hondana.settings';
+// クライアントIDは公開されても問題ない値(登録した公開元でしか使えない)
+const DEFAULT_CLIENT_ID = '729940906689-ab8raop1se0j1eg8t0ekhv6p9vp5qu9c.apps.googleusercontent.com';
 const POLICY_LABELS = {
   skip: 'スキップする',
   overwrite: '上書きする(古い方はごみ箱へ)',
@@ -20,6 +22,12 @@ function el(tag, props = {}, ...children) {
   return node;
 }
 const button = (text, onClick, className = '') => el('button', { type: 'button', textContent: text, onclick: onClick, className });
+
+/** 貼り付け時に付きやすい http:// や末尾の / を取り除く。空なら初期値を使う */
+function cleanClientId(value) {
+  return (value || '').trim().replace(/^https?:\/\//i, '').replace(/\/+$/, '') || DEFAULT_CLIENT_ID;
+}
+const clientId = () => cleanClientId(settings.clientId);
 
 function loadSettings() {
   try {
@@ -93,7 +101,7 @@ function askReauth() {
 
 function createApi() {
   if (demo) return createDemoDrive();
-  return settings.clientId ? new DriveClient(settings.clientId, askReauth) : null;
+  return new DriveClient(clientId(), askReauth);
 }
 
 async function ensureLogin() {
@@ -253,7 +261,7 @@ function renderItem(pane, item) {
     }
   }
 
-  const node = el('div', { className: 'item' });
+  const node = el('div', { className: folderLike ? 'item folder' : 'item' });
   const selectable = canSelect(pane);
   const open = el('button', { type: 'button', className: 'open', title: item.name },
     el('span', { className: 'cover' }, cover),
@@ -267,11 +275,6 @@ function renderItem(pane, item) {
     }
   };
   node.append(open);
-  if (folderLike) {
-    const down = button('↓ 中へ', () => goDown(pane, item), 'down');
-    down.setAttribute('aria-label', `${item.name}の中へ`);
-    node.append(down);
-  }
 
   if (selectable) {
     const check = button('✓', () => toggle(pane, item, node), 'check');
@@ -406,7 +409,7 @@ async function execute(job, verb) {
 /* ---------- 設定画面 ---------- */
 
 function renderSettings() {
-  $('clientId').value = settings.clientId || '';
+  $('clientId').value = clientId();
   $('clientId').disabled = demo;
   $('loginButton').disabled = demo;
   const loggedIn = !!api?.isLoggedIn();
@@ -426,8 +429,9 @@ function openSettings() {
 }
 
 function applyClientId() {
-  const value = $('clientId').value.trim();
-  if (demo || value === (settings.clientId || '')) return;
+  const value = cleanClientId($('clientId').value);
+  $('clientId').value = value;
+  if (demo || value === clientId()) return;
   settings.clientId = value;
   saveSettings();
   api = createApi();
@@ -458,13 +462,13 @@ async function chooseFolder(key) {
     const up = button('← 戻る', () => { stack.pop(); show(); });
     up.disabled = stack.length <= 1;
     const decideButton = button('この場所に決める', () => {
-      settings[key] = { id: folder.id, name: pathName() };
+      settings[key] = folder.place ? { place: folder.place, name: folder.name } : { id: folder.id, name: pathName() };
       saveSettings();
       d.close();
       renderSettings();
     }, 'primary');
-    // 一覧の見出し(共有アイテムなど)そのものは選べない
-    decideButton.disabled = !!folder.place;
+    // 「場所を選ぶ」と共有ドライブの一覧そのものは選べない
+    decideButton.disabled = folder.place === 'top' || folder.place === 'drives';
     showDialog(d, `${key}のフォルダーを選ぶ`, [
       el('p', { textContent: `今の場所: ${pathName() || folder.name}` }),
       list,
@@ -472,9 +476,14 @@ async function chooseFolder(key) {
     try {
       const folders = await childFolders(folder);
       if (mine !== ticket) return;
-      list.replaceChildren(...(folders.length
+      const rows = folders.length
         ? folders.map((f) => button(`📁 ${f.name}`, () => { stack.push(f.to || { id: f.id, name: f.name }); show(); }))
-        : [el('p', { textContent: 'この中にフォルダーはありません' })]));
+        : [el('p', { textContent: 'この中にフォルダーはありません' })];
+      if (folder.place === 'shared') {
+        // 一番上(ルート)を、一覧の先頭に表示する
+        rows.unshift(button('⭐ 共有アイテム(一番上)をコピー元にする', () => decideButton.click(), 'primary'));
+      }
+      list.replaceChildren(...rows);
     } catch (e) {
       if (mine === ticket) list.replaceChildren(el('p', { textContent: e.message }));
     }
@@ -489,7 +498,7 @@ async function openShelves() {
   $('settingsButton').hidden = false;
   for (const pane of Object.values(panes)) {
     const root = settings[pane.key];
-    pane.stack = [{ id: root.id, name: root.name.split(' › ').pop() }];
+    pane.stack = [root.place === 'shared' ? SHARED : { id: root.id, name: root.name.split(' › ').pop() }];
   }
   if (api.isLoggedIn()) {
     await Promise.all([loadPane(panes.A), loadPane(panes.B)]);
@@ -547,6 +556,6 @@ if (demo) {
   setDemo(true);
 } else {
   api = createApi();
-  if (settings.clientId && settings.A && settings.B) openShelves();
+  if (settings.A && settings.B) openShelves();
   else openSettings();
 }
